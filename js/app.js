@@ -309,22 +309,22 @@
       const ch = chapters.find(c => c.id === row.id);
       if (!ch) {
         return `
-          <tr style="cursor:default;opacity:0.75">
-            <td><strong>${escHtml(row.number)}</strong></td>
-            <td>${escHtml(row.title)}</td>
-            <td>${escHtml(row.pageRange)}</td>
-            <td>${escHtml(row.exercisePage)}</td>
-            <td>0 题</td>
-            <td><span style="color:var(--text-faint)">无课后习题</span></td>
-          </tr>
-        `;
+        <tr class="ch-row-disabled">
+          <td><strong>${escHtml(row.number)}</strong></td>
+          <td>${escHtml(row.title)}</td>
+          <td>${escHtml(row.pageRange)}</td>
+          <td>${escHtml(row.exercisePage)}</td>
+          <td>0 题</td>
+          <td><span style="color:var(--text-faint)">无课后习题</span></td>
+        </tr>
+      `;
       }
       const cs = getChapterStats(ch.id);
       const cpct = cs.total ? Math.round((cs.mastered / cs.total) * 100) : 0;
       return `
-        <tr data-jump-ch="${escAttr(ch.id)}">
+        <tr class="ch-row-clickable" data-jump-ch="${escAttr(ch.id)}" tabindex="0" role="link" aria-label="进入第${escAttr(ch.number)}章 ${escAttr(ch.title)}">
           <td><strong>第${escHtml(ch.number)}章</strong></td>
-          <td><button class="ch-link-btn" type="button">${escHtml(ch.title)}</button></td>
+          <td><span class="ch-link-text">${escHtml(ch.title)}</span></td>
           <td>${escHtml(row.pageRange)}</td>
           <td>${escHtml(row.exercisePage)}</td>
           <td><strong>${cs.total}</strong> 题</td>
@@ -394,7 +394,7 @@
       <section class="section-card">
         <div class="section-card-head">
           <h3>全书章节与课后习题自检清单</h3>
-          <span style="font-size:12.5px;color:var(--text-muted)">点击任意章节行直达刷题</span>
+          <span style="font-size:12.5px;color:var(--text-muted)">点击任意含习题的章节行直达刷题</span>
         </div>
         <div class="table-scroll">
           <table class="overview-table">
@@ -417,7 +417,7 @@
     `;
 
     el.contentRoot.querySelectorAll('[data-jump-ch]').forEach(node => {
-      node.addEventListener('click', () => {
+      const triggerJump = () => {
         const chId = node.getAttribute('data-jump-ch');
         const qId = node.getAttribute('data-jump-q');
         if (qId && !state.openIds.includes(qId)) {
@@ -425,7 +425,16 @@
           saveState();
         }
         navigate(chId, qId);
-      });
+      };
+      node.addEventListener('click', triggerJump);
+      if (node.tagName === 'TR') {
+        node.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            triggerJump();
+          }
+        });
+      }
     });
   }
 
@@ -655,9 +664,57 @@
     showToast('已折叠答案');
   }
 
-  function navigate(route, scrollToQid) {
+  function buildHash(route, qid) {
+    if (!route || route === 'overview') return '#/overview';
+    return qid ? `#/${route}/${qid}` : `#/${route}`;
+  }
+
+  function parseHash(rawHash) {
+    const cleaned = String(rawHash || '').replace(/^#\/?/, '').trim();
+    if (!cleaned || cleaned === 'overview') {
+      return { route: 'overview', qid: null };
+    }
+    const parts = cleaned.split('/').filter(Boolean);
+    const chId = parts[0];
+    const validCh = chapters.some(c => c.id === chId);
+    if (!validCh) return { route: 'overview', qid: null };
+    const qid = parts[1] || null;
+    return { route: chId, qid };
+  }
+
+  function syncHash(nextHash, replace) {
+    if (window.location.hash === nextHash) return;
+    if (replace && typeof history !== 'undefined' && history.replaceState) {
+      history.replaceState(null, '', nextHash);
+    } else {
+      window.location.hash = nextHash;
+    }
+  }
+
+  function applyHashRoute(rawHash) {
+    const { route, qid } = parseHash(rawHash);
+    // 浏览器前进/后退时退出临时搜索筛选，确保切回目标视图
+    if (isFiltering()) {
+      filters.q = '';
+      filters.status = 'all';
+      filters.tag = 'all';
+      if (el.searchInput) el.searchInput.value = '';
+      if (el.statusFilter) el.statusFilter.value = 'all';
+      if (el.tagFilter) el.tagFilter.value = 'all';
+      if (el.clearSearchBtn) el.clearSearchBtn.hidden = true;
+    }
+    if (qid && allQuestions.some(q => q.id === qid) && !state.openIds.includes(qid)) {
+      state.openIds.push(qid);
+    }
+    navigate(route, qid, { fromHash: true });
+  }
+
+  function navigate(route, scrollToQid, opts = {}) {
     state.route = route;
     saveState();
+    if (!opts.fromHash) {
+      syncHash(buildHash(route, scrollToQid), Boolean(opts.replace));
+    }
     render();
     if (scrollToQid) {
       requestAnimationFrame(() => {
@@ -795,6 +852,10 @@
       el.readingProgressFill.style.width = `${pct}%`;
     }, { passive: true });
 
+    window.addEventListener('hashchange', () => {
+      applyHashRoute(window.location.hash);
+    });
+
     // Re-render math after deferred KaTeX loads
     window.addEventListener('load', () => {
       renderMath(el.contentRoot);
@@ -812,11 +873,22 @@
     ].forEach(id => { el[id] = document.getElementById(id); });
   }
 
-  document.addEventListener('DOMContentLoaded', () => {
+  function boot() {
     cacheElements();
     initData();
     applyTheme();
     bindGlobalEvents();
-    render();
-  });
+    const rawHash = window.location.hash;
+    if (rawHash && rawHash !== '#') {
+      applyHashRoute(rawHash);
+    } else {
+      state.route = 'overview';
+      saveState();
+      syncHash('#/overview', true);
+      render();
+    }
+  }
+
+  // 所有 DOM 与本地数据脚本均在 app.js 之前加载，立即启动以免被外部 KaTeX CDN 阻塞首屏
+  boot();
 })();

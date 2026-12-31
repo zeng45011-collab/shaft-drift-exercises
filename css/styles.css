@@ -726,20 +726,36 @@ button {
   background: var(--bg-subtle);
 }
 
-.overview-table tbody tr {
+.overview-table tbody tr.ch-row-clickable {
   cursor: pointer;
   transition: background 0.12s;
 }
 
-.overview-table tbody tr:hover {
+.overview-table tbody tr.ch-row-clickable:hover,
+.overview-table tbody tr.ch-row-clickable:focus-visible {
   background: var(--accent-soft);
+  outline: none;
+}
+
+.overview-table tbody tr.ch-row-clickable:focus-visible td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent-bright);
+}
+
+.overview-table tbody tr.ch-row-disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+
+.overview-table tbody tr.ch-row-disabled:hover {
+  background: transparent;
 }
 
 .overview-table tbody tr:last-child td {
   border-bottom: none;
 }
 
-.ch-link-btn {
+.ch-link-btn,
+.ch-link-text {
   border: none;
   background: transparent;
   padding: 0;
