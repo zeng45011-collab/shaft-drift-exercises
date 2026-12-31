@@ -614,6 +614,14 @@
         b.classList.toggle('active', b.getAttribute('data-status') === cur);
       });
     }
+    if (state.route !== 'overview' && !isFiltering()) {
+      const metaEl = el.contentRoot.querySelector('.chapter-header-meta');
+      const ch = chapters.find(c => c.id === state.route);
+      if (metaEl && ch) {
+        const cs = getChapterStats(ch.id);
+        metaEl.textContent = `正文页码：${ch.pageRange} · 习题页码：${ch.exercisePage} · 共 ${cs.total} 题 · 已掌握 ${cs.mastered} / ${cs.total}`;
+      }
+    }
     renderSidebar();
   }
 

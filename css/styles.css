@@ -662,11 +662,12 @@ button {
 }
 
 .stat-value {
-  font-size: 24px;
+  font-size: clamp(19px, 1.8vw, 24px);
   font-weight: 800;
   font-family: var(--font-mono);
   color: var(--text-primary);
-  line-height: 1.2;
+  line-height: 1.25;
+  white-space: nowrap;
 }
 
 .stat-sub {
